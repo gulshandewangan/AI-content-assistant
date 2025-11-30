@@ -7,7 +7,7 @@ def calculate_readability(text):
     Returns a score and a qualitative description.
     """
     try:
-        score = textstat.flesch_reading_ease(text)
+        score = round(textstat.flesch_reading_ease(text), 1)
         if score > 90:
             level = "Very Easy"
         elif score > 80:
@@ -28,30 +28,59 @@ def calculate_readability(text):
 
 def estimate_uniqueness(text, llm_client=None):
     """
-    Estimates uniqueness. 
-    Since we don't have a real plagiarism API, we'll use a heuristic 
-    or ask the LLM to self-evaluate if it thinks the content is generic.
-    For this demo, we will simulate a score based on sentence variation 
-    and ask LLM for a 'originality' check if client is provided.
+    Estimates uniqueness using the LLM as a critic.
+    It analyzes the text for clichés, repetition, and 'AI-sounding' patterns.
     """
-    # Simple heuristic: check for repetition of phrases (mock implementation)
-    # In a real app, this would call an API like Copyscape or Turnitin.
-    
     if not text:
         return 0, "No content"
 
-    # Mock uniqueness score for demo purposes (randomized for variability in demo)
-    # In production, replace with actual API call.
-    base_score = 85 + (len(text) % 15) 
-    
     if llm_client:
         # Ask LLM to rate the originality/creativity
-        prompt = f"Rate the originality and creativity of the following text on a scale of 1-100. Return only the number.\n\nText: {text[:500]}..."
+        template = """
+        Analyze the following text for originality.
+        Check for:
+        1. Overused clichés and buzzwords.
+        2. Repetitive sentence structures.
+        3. Generic or "robotic" phrasing.
+        
+        Rate the text on a scale of 0-100 where:
+        - 0-40: Very generic, repetitive, clearly AI-generated.
+        - 41-70: Standard quality, some clichés but readable.
+        - 71-100: Highly original, unique voice, creative.
+        
+        Return ONLY the number.
+        
+        Text:
+        {text}
+        """
         try:
-            rating = llm_client.generate_text(prompt, temperature=0.0)
-            if rating.strip().isdigit():
-                return int(rating.strip()), "AI Rated"
-        except:
+            # We use the raw generate_text method which might need a formatted prompt string
+            # depending on how the client is set up, but passing the string directly works 
+            # if the client expects a string.
+            # Since we refactored to LangChain, let's use the client's generate_text 
+            # which wraps invoke().
+            prompt = template.format(text=text[:2000]) # Limit context
+            rating_str = llm_client.generate_text(prompt, temperature=0.0)
+            
+            # Extract number from response (handle potential extra text)
+            import re
+            match = re.search(r'\d+', rating_str)
+            if match:
+                score = int(match.group())
+                # Clamp score between 0 and 100
+                score = max(0, min(100, score))
+                
+                if score > 70:
+                    label = "High Unique"
+                elif score > 40:
+                    label = "Standard"
+                else:
+                    label = "Generic/AI"
+                    
+                return score, label
+        except Exception as e:
+            print(f"Error in uniqueness check: {e}")
             pass
             
-    return base_score, "Estimated (No external API)"
+    # Fallback if LLM fails or not provided
+    return 50, "Estimated (Fallback)"

@@ -25,7 +25,7 @@ with st.sidebar:
 
     model_name = st.selectbox(
         "Select Model",
-        ["gemini-1.5-flash", "gemini-2.5-flash", "gemini-1.5-pro"],
+        ["gemini-2.5-flash", "gemini-1.5-flash", "gemini-1.5-pro"],
         index=0
     )
     
